@@ -1,0 +1,141 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AGH - 3D Female Speech Assistant</title>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #eee8ff;
+      text-align: center;
+    }
+
+    h2 {
+      color: #593b91;
+      padding-top: 15px;
+    }
+
+    #avatar {
+      width: 100%;
+      height: 70vh;
+      min-height: 450px;
+    }
+
+    button {
+      padding: 12px 25px;
+      background: #7046a5;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    #status {
+      color: #593b91;
+      padding: 12px;
+    }
+  </style>
+</head>
+
+<body>
+  <h2>My AGH 3D Female Speech Assistant</h2>
+
+  <div id="avatar"></div>
+
+  <button id="speakButton" disabled>Test Voice</button>
+
+  <p id="status">Loading female avatar...</p>
+
+  <script type="module">
+    import {
+      TalkingAvatar
+    } from "@interviewflowai/talking-avatar";
+
+    let avatar;
+
+    async function startAvatar() {
+      const status = document.getElementById("status");
+      const button = document.getElementById("speakButton");
+
+      try {
+        avatar = new TalkingAvatar({
+          container: document.getElementById("avatar")
+        });
+
+        status.textContent = "Female avatar is ready!";
+        button.disabled = false;
+
+      } catch (error) {
+        console.error(error);
+        status.textContent = "Avatar loading failed.";
+      }
+    }
+
+    document.getElementById("speakButton").onclick = async () => {
+      const button = document.getElementById("speakButton");
+      const status = document.getElementById("status");
+
+      try {
+        button.disabled = true;
+        status.textContent = "Generating natural speech...";
+
+        const response = await fetch(
+          "http://127.0.0.1:8000/speak",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              text: "Hello! Welcome to my AGH artificial intelligence speech assistant. I can understand your questions and respond naturally."
+            })
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(await response.text());
+        }
+
+        const data = await response.json();
+
+        const binary = atob(data.audio);
+        const bytes = new Uint8Array(binary.length);
+
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+
+        const audioBlob = new Blob(
+          [bytes],
+          { type: "audio/mpeg" }
+        );
+
+        status.textContent = "Speaking with live lip-sync...";
+
+        await avatar.speak(audioBlob);
+
+        status.textContent = "Speech completed successfully!";
+
+      } catch (error) {
+        console.error(error);
+        status.textContent = "Speech failed: " + error.message;
+
+      } finally {
+        button.disabled = false;
+      }
+    };
+
+    startAvatar();
+  </script>
+</body>
+</html>

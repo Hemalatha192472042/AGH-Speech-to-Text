@@ -1,0 +1,577 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>AGH AI Speech Assistant</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #eef0ff;
+            margin: 0;
+            padding: 25px;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: auto;
+        }
+
+        h1 {
+            text-align: center;
+            color: #25245c;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+        }
+
+        .main {
+            display: grid;
+            grid-template-columns: 1fr 1.2fr;
+            gap: 20px;
+            margin-top: 25px;
+        }
+
+        .avatar-card,
+        .assistant-card {
+            background: white;
+            padding: 20px;
+            border-radius: 18px;
+            box-shadow: 0 4px 15px #00000012;
+        }
+
+        .avatar-frame {
+            overflow: hidden;
+            border-radius: 14px;
+            transition: box-shadow 0.4s;
+        }
+
+        #avatar3d {
+            width: 100%;
+            height: 440px;
+        }
+
+        .avatar-frame.speaking {
+            box-shadow: 0 0 20px #7656ef;
+        }
+
+        .online {
+            text-align: center;
+            color: #168b55;
+            font-weight: bold;
+            margin-top: 12px;
+        }
+
+        h3 {
+            color: #343078;
+        }
+
+        button {
+            padding: 12px 18px;
+            margin: 6px 4px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            background: #6046df;
+            color: white;
+            font-size: 14px;
+        }
+
+        button:disabled {
+            background: gray;
+            cursor: not-allowed;
+        }
+
+        .result {
+            background: #f1f0ff;
+            padding: 14px;
+            margin-top: 10px;
+            border-radius: 9px;
+            text-align: left;
+            white-space: pre-wrap;
+            min-height: 35px;
+            overflow-wrap: anywhere;
+        }
+
+        #status {
+            color: #555;
+            font-size: 14px;
+        }
+
+        @media (max-width: 750px) {
+            .main {
+                grid-template-columns: 1fr;
+            }
+
+            #avatar3d {
+                height: 350px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>AGH AI Speech Assistant</h1>
+
+    <p class="subtitle">
+        Speak • Ask • Listen • Learn
+    </p>
+
+    <div class="main">
+
+        <div class="avatar-card">
+
+            <h3>Your AI Assistant</h3>
+
+            <div class="avatar-frame" id="avatarFrame">
+                <div id="avatar3d"></div>
+            </div>
+
+            <p class="online">
+                ● Online - Ready to assist
+            </p>
+
+        </div>
+
+        <div class="assistant-card">
+
+            <h3>Microphone</h3>
+
+            <button id="startBtn" onclick="startRecording()">
+                🎙 Start Recording
+            </button>
+
+            <button id="stopBtn" onclick="stopRecording()" disabled>
+                ⏹ Stop Recording
+            </button>
+
+            <p id="status">Loading 3D female assistant...</p>
+
+            <h3>Recognized Speech</h3>
+
+            <div class="result" id="transcription">
+                Your speech will appear here.
+            </div>
+
+            <h3>AI Assistant Response</h3>
+
+            <div class="result" id="answer">
+                Your AI answer will appear here.
+            </div>
+
+            <h3>Voice Assistant</h3>
+
+            <button id="speakBtn" onclick="speakAnswer()" disabled>
+                🔊 Speak Answer
+            </button>
+
+            <button onclick="stopSpeaking()">
+                ⏹ Stop Speaking
+            </button>
+
+        </div>
+
+    </div>
+</div>
+
+<script type="module">
+
+import { TalkingAvatar } from "@interviewflowai/talking-avatar";
+
+// Variables
+let avatar = null;
+let mediaRecorder = null;
+let audioChunks = [];
+let latestAnswer = "";
+let isSpeaking = false;
+
+// Backend address
+const API = "http://127.0.0.1:8000";
+
+// HTML elements
+const statusElement = document.getElementById("status");
+const speakButton = document.getElementById("speakBtn");
+const avatarFrame = document.getElementById("avatarFrame");
+
+// Initialize 3D female avatar
+function initializeAvatar() {
+
+    try {
+
+        avatar = new TalkingAvatar({
+            container: document.getElementById("avatar3d")
+        });
+
+        statusElement.innerText =
+            "3D female assistant is ready!";
+
+        speakButton.disabled = false;
+
+    } catch (error) {
+
+        console.error(error);
+
+        statusElement.innerText =
+            "Avatar loading failed: " + error.message;
+
+    }
+
+}
+
+initializeAvatar();
+
+
+// Clean AI response before speaking
+function cleanForSpeech(text) {
+
+    let clean = String(text || "");
+
+    clean = clean.replace(/<br\s*\/?>/gi, ". ");
+    clean = clean.replace(/<[^>]*>/g, " ");
+
+    clean = clean.replace(/```[\s\S]*?```/g, " ");
+    clean = clean.replace(/^#{1,6}\s*/gm, "");
+    clean = clean.replace(/^\s*[-*+•]\s+/gm, "");
+    clean = clean.replace(/^\s*\d+[.)]\s+/gm, "");
+
+    clean = clean.replace(/\*\*(.*?)\*\*/g, "$1");
+    clean = clean.replace(/\*(.*?)\*/g, "$1");
+    clean = clean.replace(/__(.*?)__/g, "$1");
+    clean = clean.replace(/_(.*?)_/g, "$1");
+    clean = clean.replace(/`([^`]+)`/g, "$1");
+
+    clean = clean.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+
+    clean = clean.replace(/[|#*_`~]/g, " ");
+    clean = clean.replace(/\s+/g, " ");
+    clean = clean.replace(/\s+([,.!?;:])/g, "$1");
+
+    return clean.trim();
+
+}
+
+
+// Start microphone recording
+async function startRecording() {
+
+    try {
+
+        if (isSpeaking) {
+            stopSpeaking();
+        }
+
+        const stream =
+            await navigator.mediaDevices.getUserMedia({
+                audio: true
+            });
+
+        audioChunks = [];
+
+        mediaRecorder = new MediaRecorder(stream);
+
+        mediaRecorder.ondataavailable = function(event) {
+
+            if (event.data.size > 0) {
+                audioChunks.push(event.data);
+            }
+
+        };
+
+        mediaRecorder.onstop = async function() {
+
+            const audioBlob = new Blob(audioChunks, {
+                type: mediaRecorder.mimeType
+            });
+
+            stream.getTracks().forEach(track => track.stop());
+
+            await processAudio(audioBlob);
+
+        };
+
+        mediaRecorder.start();
+
+        statusElement.innerText =
+            "Recording... Speak your question!";
+
+        document.getElementById("startBtn").disabled = true;
+        document.getElementById("stopBtn").disabled = false;
+
+    } catch (error) {
+
+        statusElement.innerText =
+            "Microphone error: " + error.message;
+
+    }
+
+}
+
+
+// Stop microphone recording
+function stopRecording() {
+
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+
+        mediaRecorder.stop();
+
+        statusElement.innerText =
+            "Recording stopped. Processing your speech...";
+
+        document.getElementById("stopBtn").disabled = true;
+        document.getElementById("startBtn").disabled = false;
+
+    }
+
+}
+
+
+// Process recording using Whisper and Groq
+async function processAudio(audioBlob) {
+
+    try {
+
+        document.getElementById("transcription").innerText =
+            "Transcribing your speech...";
+
+        document.getElementById("answer").innerText =
+            "Waiting for AI response...";
+
+        const formData = new FormData();
+
+        formData.append("file", audioBlob, "recording.webm");
+
+        // Send recording to Whisper
+        const transcriptionResponse = await fetch(
+            `${API}/transcribe`,
+            {
+                method: "POST",
+                body: formData
+            }
+        );
+
+        const transcriptionResult =
+            await transcriptionResponse.json();
+
+        if (!transcriptionResponse.ok) {
+
+            throw new Error(
+                transcriptionResult.detail || "Transcription failed"
+            );
+
+        }
+
+        const question = transcriptionResult.transcription || "";
+
+        document.getElementById("transcription").innerText =
+            question;
+
+        if (!question.trim()) {
+            throw new Error("No speech was recognized.");
+        }
+
+        // Send recognized question to Groq
+        const aiResponse = await fetch(
+            `${API}/chat`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    question: question
+                })
+            }
+        );
+
+        const aiResult = await aiResponse.json();
+
+        if (!aiResponse.ok) {
+
+            throw new Error(
+                aiResult.detail || "AI response failed"
+            );
+
+        }
+
+        latestAnswer = aiResult.answer || "";
+
+        document.getElementById("answer").innerText =
+            latestAnswer;
+
+        statusElement.innerText =
+            "AI response generated! Preparing voice...";
+
+        // Automatically speak the answer
+        await speakAnswer();
+
+    } catch (error) {
+
+        console.error(error);
+
+        avatarFrame.classList.remove("speaking");
+
+        statusElement.innerText =
+            "Error: " + error.message;
+
+        document.getElementById("answer").innerText =
+            "Unable to generate an answer. Please try again.";
+
+    }
+
+}
+
+
+// Generate natural voice and animate the 3D avatar
+async function speakAnswer() {
+
+    const answer = latestAnswer ||
+        document.getElementById("answer").innerText;
+
+    if (
+        !answer ||
+        answer === "Your AI answer will appear here." ||
+        answer === "Waiting for AI response..." ||
+        answer === "Unable to generate an answer. Please try again."
+    ) {
+
+        statusElement.innerText =
+            "No AI answer available to speak.";
+
+        return;
+
+    }
+
+    if (!avatar) {
+
+        statusElement.innerText =
+            "3D avatar is still loading. Please wait.";
+
+        return;
+
+    }
+
+    const cleanAnswer = cleanForSpeech(answer);
+
+    if (!cleanAnswer) {
+
+        statusElement.innerText =
+            "No readable answer available.";
+
+        return;
+
+    }
+
+    try {
+
+        if (isSpeaking) {
+            stopSpeaking();
+        }
+
+        speakButton.disabled = true;
+
+        statusElement.innerText =
+            "Generating natural female voice...";
+
+        // Generate audio using Edge TTS backend
+        const response = await fetch(`${API}/speak`, {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                text: cleanAnswer
+            })
+
+        });
+
+        if (!response.ok) {
+            throw new Error(await response.text());
+        }
+
+        const data = await response.json();
+
+        // Convert Base64 audio into MP3 Blob
+        const binary = atob(data.audio);
+
+        const bytes = new Uint8Array(binary.length);
+
+        for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+
+        const audioBlob = new Blob(
+            [bytes],
+            { type: "audio/mpeg" }
+        );
+
+        // Avatar controls the audio and lip-sync together
+        isSpeaking = true;
+
+        avatarFrame.classList.add("speaking");
+
+        statusElement.innerText =
+            "Your AI assistant is speaking...";
+
+        await avatar.speak(audioBlob);
+
+        statusElement.innerText =
+            "AI assistant finished speaking!";
+
+    } catch (error) {
+
+        console.error(error);
+
+        statusElement.innerText =
+            "Speech error: " + error.message;
+
+    } finally {
+
+        isSpeaking = false;
+
+        avatarFrame.classList.remove("speaking");
+
+        speakButton.disabled = false;
+
+    }
+
+}
+
+
+// Stop voice output
+function stopSpeaking() {
+
+    if (avatar && typeof avatar.stop === "function") {
+        avatar.stop();
+    }
+
+    isSpeaking = false;
+
+    avatarFrame.classList.remove("speaking");
+
+    statusElement.innerText =
+        "AI assistant voice stop requested.";
+
+}
+
+
+// Make functions accessible to HTML buttons
+window.startRecording = startRecording;
+window.stopRecording = stopRecording;
+window.speakAnswer = speakAnswer;
+window.stopSpeaking = stopSpeaking;
+
+</script>
+
+</body>
+</html>
